@@ -150,25 +150,54 @@ fi
 		"paper")
 			echo "${BLUE}PaperMC Selected${RES}"
 			USER_AGENT="mkserver/1.0.0 (contact@me.com)"
-			
-			# Get builds for the requested version
-			BUILDS_RESPONSE=$(curl -s -H "User-Agent: $USER_AGENT" "https://fill.papermc.io/v3/projects/${PROJECT}/versions/${MINECRAFT_VERSION}/builds")
-			
-			# Try to get the latest stable build URL
-			JAR_DOWNLOAD=$(echo "$BUILDS_RESPONSE" | jq -r 'sort_by(-.build) | .[] | select(.channel == "STABLE") | .downloads."server:default".url' | head -n1)
 			;;
 		"purpur")
 			echo "${MAGENTA}PurpurMC Selected${RES}"
-			JAR_DOWNLOAD="https://api.purpurmc.org/v2/purpur/${MINECRAFT_VERSION}/latest/download"
 			;;
 	esac
 fi
 
 cd "${FOLDER_NAME}"
 
-if [ ! -f "server.jar" ]; then
-	curl -o server.jar $JAR_DOWNLOAD
-	echo "${YELLOW}${BOLD}Completa Descarga del Servidor JAR${RES}"
+# Resolve the latest build download URL for the selected project/version.
+# Runs on every execution (new folder or re-run) so updates always work.
+get_server_jar_url() {
+	local project="$1"
+	local version="$2"
+	local jar_url=""
+
+	if [[ "$project" == "paper" ]]; then
+		# PaperMC Fill API: pick the newest STABLE build
+		local builds_response
+		builds_response=$(curl -s -H "User-Agent: $USER_AGENT" "https://fill.papermc.io/v3/projects/paper/versions/${version}/builds")
+		jar_url=$(echo "$builds_response" | jq -r '[.[] | select(.channel == "STABLE")] | sort_by(-.id) | .[0].downloads."server:default".url // empty' 2>/dev/null)
+	elif [[ "$project" == "purpur" ]]; then
+		# PurpurMC API: resolve the latest build, then use the documented download endpoint
+		local latest_response
+		latest_response=$(curl -s "https://api.purpurmc.org/v2/purpur/${version}/latest")
+		local build
+		build=$(echo "$latest_response" | jq -r '.build // empty' 2>/dev/null)
+		if [[ -n "$build" ]]; then
+			jar_url="https://api.purpurmc.org/v2/purpur/${version}/${build}/download"
+		fi
+	fi
+
+	if [[ -z "$jar_url" ]]; then
+		echo "${RED}No se encontro una build estable de ${project} para la version ${version}${RES}" >&2
+		return 1
+	fi
+	echo "$jar_url"
+}
+
+if [[ ! -f "server.jar" || ! -s "server.jar" ]]; then
+	JAR_DOWNLOAD=$(get_server_jar_url "$PROJECT" "$MINECRAFT_VERSION") || exit 1
+	if curl -fL -o server.jar "$JAR_DOWNLOAD"; then
+		echo "${YELLOW}${BOLD}Descarga del servidor JAR completada${RES}"
+	else
+		echo "${RED}Error al descargar el servidor JAR: $JAR_DOWNLOAD${RES}"
+		rm -f server.jar
+		exit 1
+	fi
 else
 	echo "${BLUE}Server JAR Existente${RES}"
 fi
