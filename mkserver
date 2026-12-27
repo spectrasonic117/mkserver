@@ -3,4 +3,4 @@
 # Binary by Spectrasonic
 
 EXEC_PATH="/opt/mkserver"
-exec ${EXEC_PATH}/mkserver.sh $@
+exec "${EXEC_PATH}/mkserver.sh" "$@"
