@@ -291,7 +291,7 @@ function progress_done {
 	# Mensaje final vistoso con caja si hay TTY
 	if [[ -n "$PROGRESS_TTY" ]]; then
 		printf "\n${MC_DIM}  ╭─${RES} ${MC_EMERALD}${ICON_STAR}${RES} ${BOLD}¡Servidor listo!${RES}\n"
-		printf "${MC_DIM}  │  Arranca con ${RES}${BOLD}${MC_GOLD}./start.sh${RES}${MC_DIM} o ${RES}${BOLD}python3 server_TUI.py${RES}\n"
+		printf "${MC_DIM}  │  Arranca con ${RES}${BOLD}${MC_GOLD}%s${RES}\n" "$START_COMMAND"
 		printf "${MC_DIM}  ╰──────────────────────────────────${RES}\n"
 	fi
 }
@@ -729,6 +729,7 @@ case $PROJECT in
 esac
 
 USER_AGENT="mkserver/1.0.0 (contact@me.com)"
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 
 cd "${FOLDER_NAME}" || exit 1
 
@@ -838,13 +839,21 @@ install_configs() {
 	fetch_file "${CONFIG_BASE}/pufferfish.yml" pufferfish.yml
 	fetch_file "${CONFIG_BASE}/purpur.yml" purpur.yml
 	fetch_file "${CONFIG_BASE}/spigot.yml" spigot.yml
-	fetch_file "${CONFIG_BASE}/server_TUI.py" server_TUI.py
 
 	# Paper Config
 	fetch_file "${CONFIG_BASE}/config/paper-global.yml" ./config/paper-global.yml
 	fetch_file "${CONFIG_BASE}/config/paper-world-defaults.yml" ./config/paper-world-defaults.yml
 }
 spin_run install_configs
+
+START_COMMAND="./start.sh"
+if [[ "$(uname -sm)" == "Darwin arm64" ]]; then
+	if install -m 755 "${SCRIPT_DIR}/server_config/adminpaneltui" ./adminpaneltui && [[ -f ./adminpaneltui && -x ./adminpaneltui ]]; then
+		START_COMMAND="./adminpaneltui"
+	else
+		log_msg "${YELLOW}No se pudo instalar adminpaneltui. Usa ./start.sh.${RES}"
+	fi
+fi
 step_end "Configuraciones"
 
 # --- Paso 5: server.properties ---
@@ -1145,55 +1154,22 @@ step_end "start.sh"
 # 100%: el servidor esta listo
 progress_done "${PROJECT} ${MINECRAFT_VERSION} creado en $(pwd)"
 
-# -y o sin terminal: no se arranca nada, el servidor queda listo
-if [[ -n "$ASSUME_YES" || ! -t 0 ]]; then
-	echo "Para arrancarlo: cd ${FOLDER_NAME} && ./start.sh  (o python3 server_TUI.py)"
-	exit 0
-fi
-
-# La TUI necesita python3 con textual y psutil
-PYTHON_BIN=""
-for candidato in python3 python; do
-	if command -v "$candidato" >/dev/null 2>&1; then
-		PYTHON_BIN="$candidato"
-		break
-	fi
-done
-
-if [[ -z "$PYTHON_BIN" || ! -f server_TUI.py ]]; then
-	echo "${YELLOW}Sin python o sin server_TUI.py: arranca con ./start.sh${RES}"
-	exit 0
-fi
-
-if ! "$PYTHON_BIN" -c "import textual, psutil" >/dev/null 2>&1; then
-	if [[ -n "$PROGRESS_TTY" ]]; then
-		printf "\n${MC_DIM}  ╭─${RES} ${YELLOW}${ICON_CROSS} La TUI necesita textual y psutil${RES}\n"
-		printf "${MC_DIM}  │  Instala: ${RES}${BOLD}pip install textual psutil${RES}\n"
-		printf "${MC_DIM}  │  O arranca con: ${RES}${BOLD}${MC_GOLD}./start.sh${RES}\n"
-		printf "${MC_DIM}  ╰──────────────────────────────────${RES}\n"
-	else
-		echo "${YELLOW}La TUI necesita textual y psutil: pip install textual psutil${RES}"
-		echo "Arranca el servidor con ./start.sh"
-	fi
+# -y o sin terminal: el servidor queda listo para iniciarse manualmente.
+if [[ -n "$ASSUME_YES" || ! -t 0 || ! -t 1 || "$START_COMMAND" == "./start.sh" ]]; then
+	printf 'Para arrancarlo: cd %q && %s\n' "$FOLDER_NAME" "$START_COMMAND"
 	exit 0
 fi
 
 while true; do
-	if [[ -n "$PROGRESS_TTY" ]]; then
-		printf "\n${MC_EMERALD}  ▸ ${RES}${BOLD}Run ${PROJECT} ${MINECRAFT_VERSION} Server?${RES} ${MC_DIM}(${RES}${MC_EMERALD}Y${RES}${MC_DIM}/${RES}${RED}N${RES}${MC_DIM})${RES} "
-	else
-		printf "${BLUE}Run ${PROJECT} ${MINECRAFT_VERSION} Server?: ${YELLOW}(Y/N)${RES} "
-	fi
+	printf "\n${MC_EMERALD}  ▸ ${RES}${BOLD}Run ${PROJECT} ${MINECRAFT_VERSION} Server?${RES} ${MC_DIM}(${RES}${MC_EMERALD}Y${RES}${MC_DIM}/${RES}${RED}N${RES}${MC_DIM})${RES} "
 	read -r yn || exit 0
 	case $yn in
 		[Yy]* )
-			"$PYTHON_BIN" server_TUI.py
-			exit 0
+			"$START_COMMAND"
+			exit $?
 			;;
 		[Nn]* )
-			if [[ -n "$PROGRESS_TTY" ]]; then
-				printf "\n  ${MC_DIM}Saliendo... Usa ${BOLD}${MC_GOLD}./start.sh${RES}${MC_DIM} o ${BOLD}python3 server_TUI.py${RES}${MC_DIM} para iniciar luego.${RES}\n"
-			fi
+			printf "\n  ${MC_DIM}Saliendo... Usa ${BOLD}${MC_GOLD}%s${RES}${MC_DIM} para iniciar luego.${RES}\n" "$START_COMMAND"
 			exit 0
 			;;
 		* )

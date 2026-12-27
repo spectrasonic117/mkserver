@@ -13,10 +13,11 @@ DATDIR = $(OPTDIR)/$(BIN)
 
 # sudo make install
 install:
-	mkdir -p $(DATDIR)
+	mkdir -p $(DATDIR)/server_config
 
 	cp ./$(BIN) $(BINDIR)/$(BIN)
 	cp ./$(BIN).sh $(DATDIR)/$(BIN).sh
+	install -m 755 server_config/adminpaneltui $(DATDIR)/server_config/adminpaneltui
 
 	chmod +x $(BINDIR)/$(BIN)
 	chmod +x $(DATDIR)/$(BIN).sh

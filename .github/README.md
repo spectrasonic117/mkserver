@@ -8,6 +8,11 @@ Create a Minecraft server with the latest build of PaperMC or PurpurMC
 
 > if youre in Linux (Ubuntu/Debian), run `sudo apt install -y jq`
 
+On macOS with Apple Silicon, answer `Y` after setup to open `adminpaneltui`,
+then press `F1` to start Minecraft. To open the panel later, run
+`./adminpaneltui` from the server directory. Use `./start.sh` for a direct
+console launch or on other platforms.
+
 ### To install
 
 ```sh
